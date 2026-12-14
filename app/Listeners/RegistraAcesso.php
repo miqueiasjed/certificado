@@ -4,6 +4,7 @@ namespace App\Listeners;
 
 use App\Models\AccessLog;
 use App\Models\User;
+use App\Support\DominioMultiempresa;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -59,14 +60,37 @@ class RegistraAcesso
      * usuário não existe: é justamente esse padrão que revela tentativa de
      * invasão. A senha tentada fica em $evento->credentials['password'] e
      * jamais é lida aqui.
+     *
+     * Na tentativa recusada ninguém está autenticado, então a trait
+     * `BelongsToCompany` não tem tenant para preencher `company_id`. A empresa
+     * vem do dono do e-mail digitado (e-mail de `users` é único no sistema
+     * inteiro). E-mail que não existe fica sem empresa: a linha só aparece
+     * para a plataforma, nunca para um tenant.
      */
     public function aoFalhar(Failed $evento): void
     {
+        $email = (string) ($evento->credentials['email'] ?? '');
+
         $this->registrar([
             'user_id' => null,
-            'email' => $evento->credentials['email'] ?? '',
+            'email' => $email,
             'evento' => 'login_falhou',
-        ]);
+        ], $this->empresaDoEmail($email));
+    }
+
+    private function empresaDoEmail(string $email): ?int
+    {
+        if ($email === '') {
+            return null;
+        }
+
+        try {
+            $empresa = User::query()->deTodasAsEmpresas()->where('email', $email)->value(DominioMultiempresa::COLUNA_TENANT);
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $empresa === null ? null : (int) $empresa;
     }
 
     public function aoSair(Logout $evento): void
@@ -92,14 +116,23 @@ class RegistraAcesso
      * de erro da aplicação e engolida: nunca deve derrubar o fluxo de
      * autenticação.
      */
-    private function registrar(array $dados): void
+    private function registrar(array $dados, ?int $empresa = null): void
     {
         try {
-            AccessLog::create($dados + [
+            $registro = new AccessLog($dados + [
                 'ip' => substr((string) request()->ip(), 0, self::LIMITE_IP),
                 'user_agent' => substr((string) request()->userAgent(), 0, self::LIMITE_USER_AGENT),
                 'created_at' => now(),
             ]);
+
+            // `company_id` fica fora do fillable do model; quando a empresa é
+            // conhecida aqui (tentativa recusada), entra direto no atributo. A
+            // trait só preenche pelo tenant atual quando o campo está vazio.
+            if ($empresa !== null) {
+                $registro->setAttribute(DominioMultiempresa::COLUNA_TENANT, $empresa);
+            }
+
+            $registro->save();
         } catch (Throwable $falha) {
             $this->registrarFalhaDeAuditoria($dados['evento'], $falha);
         }

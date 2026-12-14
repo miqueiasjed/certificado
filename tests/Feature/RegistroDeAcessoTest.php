@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\AccessLog;
+use App\Models\Company;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Support\TenantAtual;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -87,6 +89,63 @@ class RegistroDeAcessoTest extends TestCase
 
         $this->assertNotNull($log, 'e-mail inexistente também deveria gravar um access log de evento login_falhou');
         $this->assertNull($log->user_id);
+    }
+
+    // -----------------------------------------------------------------
+    // Empresa da tentativa recusada (14/12/2026)
+    //
+    // Em produção `access_logs.company_id` não tem valor padrão. Na tentativa
+    // recusada ninguém está autenticado, então sem esta regra o insert era
+    // recusado pelo banco e a tentativa se perdia. O usuário fica numa segunda
+    // empresa para o teste não passar pelo acaso de a empresa ser a 1.
+    // -----------------------------------------------------------------
+
+    public function test_senha_errada_grava_a_tentativa_na_empresa_dona_do_email(): void
+    {
+        $empresaDois = Company::create([
+            'name' => 'Empresa Dois',
+            'cnpj' => '22.222.222/0001-22',
+            'email' => 'contato@empresadois.test',
+        ]);
+
+        $usuario = TenantAtual::comTenant($empresaDois->id, fn (): User => $this->criarUsuarioAtivo());
+
+        $this->post('/login', [
+            'email' => $usuario->email,
+            'password' => 'senha-errada-nao-e-esta',
+        ]);
+
+        $this->assertGuest();
+
+        $empresaGravada = DB::table('access_logs')
+            ->where('evento', 'login_falhou')
+            ->where('email', $usuario->email)
+            ->value('company_id');
+
+        $this->assertSame($empresaDois->id, (int) $empresaGravada);
+    }
+
+    public function test_email_inexistente_fica_sem_empresa_e_nenhum_tenant_enxerga(): void
+    {
+        $emailInexistente = 'invasor-'.uniqid().'@example.com';
+
+        $this->post('/login', [
+            'email' => $emailInexistente,
+            'password' => 'qualquer-coisa',
+        ]);
+
+        $linha = DB::table('access_logs')->where('evento', 'login_falhou')->where('email', $emailInexistente)->first();
+
+        $this->assertNotNull($linha, 'a tentativa com e-mail inexistente precisa ser gravada');
+        $this->assertNull($linha->company_id);
+
+        $empresaUm = Company::query()->firstOrFail();
+        $visivelParaATenant = TenantAtual::comTenant(
+            $empresaUm->id,
+            fn (): int => AccessLog::query()->where('email', $emailInexistente)->count()
+        );
+
+        $this->assertSame(0, $visivelParaATenant);
     }
 
     // -----------------------------------------------------------------
