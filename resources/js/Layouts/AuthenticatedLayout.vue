@@ -53,6 +53,9 @@
         </div>
       </div>
 
+      <!-- Chamado urgente do portal, acima de tudo -->
+      <AlertaChamadoUrgente />
+
       <!-- Page header -->
       <div v-if="$slots.header" class="bg-white shadow-sm border-b border-gray-200">
         <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
@@ -91,6 +94,7 @@ import { usePage } from '@inertiajs/vue3';
 import Sidebar from '@/Components/Sidebar.vue';
 import FaixaDeSuporte from '@/Components/FaixaDeSuporte.vue';
 import AvisoDeLimite from '@/Components/AvisoDeLimite.vue';
+import AlertaChamadoUrgente from '@/Components/AlertaChamadoUrgente.vue';
 import BotaoDeAjuda from '@/Components/BotaoDeAjuda.vue';
 import AvisoAtualizacaoPopup from '@/Components/AvisoAtualizacaoPopup.vue';
 

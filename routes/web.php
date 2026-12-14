@@ -20,6 +20,7 @@ use App\Http\Controllers\ChargeController;
 use App\Http\Controllers\ChartOfAccountController;
 use App\Http\Controllers\ChemicalGroupController;
 use App\Http\Controllers\ClientController;
+use App\Http\Controllers\ClientPortalAccessController;
 use App\Http\Controllers\ClientRequestAdminController;
 use App\Http\Controllers\CommissionController;
 use App\Http\Controllers\CommissionRuleController;
@@ -364,6 +365,17 @@ Route::middleware(['auth', 'tenant.ativo'])->group(function () {
         ->middlewareFor(['create', 'store'], 'permission:cliente-criar')
         ->middlewareFor(['edit', 'update'], 'permission:cliente-editar')
         ->middlewareFor('destroy', 'permission:cliente-excluir');
+
+    // Acesso do cliente ao portal: login com o e-mail do cadastro e senha
+    // inicial igual ao CPF/CNPJ, trocada no primeiro acesso. `cliente-editar`
+    // porque criar e redefinir acesso é mexer no cadastro do cliente. Só faz
+    // sentido com o módulo do portal ligado.
+    Route::middleware(['permission:cliente-editar', 'module:portal_cliente'])->group(function () {
+        Route::post('/clients/portal-acessos', [ClientPortalAccessController::class, 'storeParaTodos'])->name('clients.portal-acessos.todos');
+        Route::post('/clients/{client}/portal-acesso', [ClientPortalAccessController::class, 'store'])->name('clients.portal-acesso.store');
+        Route::post('/clients/{client}/portal-acesso/redefinir-senha', [ClientPortalAccessController::class, 'redefinirSenha'])->name('clients.portal-acesso.redefinir');
+        Route::patch('/clients/{client}/portal-acesso/situacao', [ClientPortalAccessController::class, 'alternarSituacao'])->name('clients.portal-acesso.situacao');
+    });
 
     // API route to get client addresses
     Route::get('/api/clients/{client}/addresses', [ClientController::class, 'getAddresses'])->middleware('permission:cliente-ver');
@@ -1473,6 +1485,12 @@ Route::middleware(['auth', 'tenant.ativo'])->group(function () {
             ->middleware('permission:epi-estornar')
             ->name('epi.entregas.estornar');
 
+        // Busca de técnico para abrir a ficha direto pelo módulo de EPI, sem
+        // passar por `/technicians`. Precisa vir antes de `/epis/tecnicos/{technician}`,
+        // mesmo motivo dos outros segmentos literais deste grupo.
+        Route::get('/epis/tecnicos', [PpeDeliveryController::class, 'tecnicos'])
+            ->middleware('permission:epi-ver')
+            ->name('epi.tecnicos.index');
         Route::get('/epis/tecnicos/{technician}', [PpeDeliveryController::class, 'ficha'])
             ->middleware('permission:epi-ver')
             ->name('epi.tecnicos.ficha');
@@ -1685,6 +1703,10 @@ Route::middleware(['auth', 'tenant.ativo'])->group(function () {
     Route::get('/solicitacoes', [ClientRequestAdminController::class, 'index'])
         ->middleware('permission:solicitacao-ver')
         ->name('solicitacoes.index');
+    // Alerta de chamado urgente do topo do painel (AlertaChamadoUrgente.vue).
+    Route::get('/solicitacoes/urgentes', [ClientRequestAdminController::class, 'urgentes'])
+        ->middleware('permission:solicitacao-ver')
+        ->name('solicitacoes.urgentes');
     Route::post('/solicitacoes/{solicitacao}/responder', [ClientRequestAdminController::class, 'responder'])
         ->middleware('permission:solicitacao-responder')
         ->name('solicitacoes.responder');

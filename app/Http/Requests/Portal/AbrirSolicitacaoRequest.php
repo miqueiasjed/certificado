@@ -43,6 +43,7 @@ class AbrirSolicitacaoRequest extends FormRequest
         return [
             'assunto' => ['required', 'string', 'max:255'],
             'descricao' => ['required', 'string', 'max:5000'],
+            'urgente' => ['nullable', 'boolean'],
             'address_id' => [
                 'nullable',
                 'integer',

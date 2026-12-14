@@ -217,6 +217,7 @@ class EpiEndpointTest extends TestCase
             '/epis',
             '/epis/entregas',
             "/epis/{$epi->getKey()}",
+            '/epis/tecnicos?busca=Técnico',
             "/epis/tecnicos/{$this->tecnico->getKey()}",
             "/epis/tecnicos/{$this->tecnico->getKey()}/ficha-pdf",
             '/epis/extracao?inicio=2026-08-01&fim=2026-08-31',
@@ -251,6 +252,7 @@ class EpiEndpointTest extends TestCase
         $this->assertFalse($leitor->can('epi-ver'), 'O papel `leitura` não pode alcançar a ficha de EPI.');
 
         $this->actingAs($leitor)->getJson('/epis')->assertForbidden();
+        $this->actingAs($leitor)->getJson('/epis/tecnicos?busca=Técnico')->assertForbidden();
         $this->actingAs($leitor)->getJson("/epis/tecnicos/{$this->tecnico->getKey()}")->assertForbidden();
         $this->actingAs($leitor)->get('/epis/extracao?inicio=2026-08-01&fim=2026-08-31')->assertForbidden();
 
@@ -369,6 +371,53 @@ class EpiEndpointTest extends TestCase
     }
 
     // -----------------------------------------------------------------
+    // Busca de técnico para abrir a ficha direto pelo módulo de EPI
+    // -----------------------------------------------------------------
+
+    public function test_a_busca_de_tecnicos_encontra_por_nome_e_respeita_o_minimo_de_caracteres(): void
+    {
+        $this->actingAs($this->administrador)
+            ->getJson('/epis/tecnicos?busca=T')
+            ->assertOk()
+            ->assertJsonCount(0, 'tecnicos');
+
+        $this->actingAs($this->administrador)
+            ->getJson('/epis/tecnicos?busca=Técnico do EPI')
+            ->assertOk()
+            ->assertJsonPath('tecnicos.0.id', $this->tecnico->getKey());
+    }
+
+    /**
+     * A busca é a mesma do cadastro de Técnicos (`TechnicianService::searchTechnicians`),
+     * e por isso alcança também matrícula, e-mail e especialidade, além do nome.
+     */
+    public function test_a_busca_de_tecnicos_alcanca_matricula(): void
+    {
+        $comMatricula = $this->comTenant(fn (): Technician => Technician::create([
+            'name' => 'Fulano da Silva',
+            'email' => 'fulano-'.uniqid().'@dedetizadora.test',
+            'phone' => '11977776666',
+            'registration_number' => 'MTR-4321',
+            'is_active' => true,
+        ]));
+
+        $this->actingAs($this->administrador)
+            ->getJson('/epis/tecnicos?busca=MTR-4321')
+            ->assertOk()
+            ->assertJsonPath('tecnicos.0.id', $comMatricula->getKey());
+    }
+
+    public function test_a_busca_de_tecnicos_nao_traz_tecnico_de_outra_empresa(): void
+    {
+        $this->tecnicoDaOutraEmpresa();
+
+        $this->actingAs($this->administrador)
+            ->getJson('/epis/tecnicos?busca=concorrente')
+            ->assertOk()
+            ->assertJsonCount(0, 'tecnicos');
+    }
+
+    // -----------------------------------------------------------------
     // Módulo desligado: o EPI nasce desligado e digitar a URL não contorna
     // -----------------------------------------------------------------
 
@@ -386,6 +435,7 @@ class EpiEndpointTest extends TestCase
             '/epis',
             '/epis/entregas',
             "/epis/{$epi->getKey()}",
+            '/epis/tecnicos?busca=Técnico',
             "/epis/tecnicos/{$this->tecnico->getKey()}",
             "/epis/tecnicos/{$this->tecnico->getKey()}/ficha-pdf",
             '/epis/extracao?inicio=2026-08-01&fim=2026-08-31',

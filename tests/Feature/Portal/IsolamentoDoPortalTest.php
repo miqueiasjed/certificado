@@ -95,6 +95,8 @@ class IsolamentoDoPortalTest extends TestCase
         'portal.senha.definir' => 'Tela pública de definição de senha, token na URL, sem dado de outro cliente.',
         'portal.senha.definir.post' => 'Efetiva a senha nova; token de uso único testado em PortalAuthTest.',
         'portal.modulo-indisponivel' => 'Página estática de aviso, sem consulta a model de domínio.',
+        'portal.senha.trocar' => 'Troca da senha inicial: mostra só o nome do próprio acesso logado, sem consulta a model de domínio.',
+        'portal.senha.trocar.post' => 'Grava a senha do próprio acesso logado, lido do guard, nunca de parâmetro.',
         'portal.solicitacoes.store' => 'Ação de criação da própria solicitação; a leitura dela está em solicitacoes.index/solicitacoes.show, que entram na varredura.',
         // Plano 19, Task 19.6: ação de escrita (gera a cobrança da própria
         // fatura), mesmo critério de portal.solicitacoes.store acima. O dono

@@ -7,6 +7,7 @@ use App\Http\Requests\ResponderSolicitacaoRequest;
 use App\Models\ClientRequest;
 use App\Models\User;
 use App\Services\ClientRequestService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -46,6 +47,15 @@ class ClientRequestAdminController extends Controller
             'situacaoFiltro' => $situacao,
             'situacoes' => ClientRequest::SITUACOES,
         ]);
+    }
+
+    /**
+     * Chamados urgentes ainda sem atendimento, para o alerta do topo do
+     * painel, que consulta esta rota a cada minuto.
+     */
+    public function urgentes(): JsonResponse
+    {
+        return response()->json(['urgentes' => $this->solicitacoes->urgentesAguardando()]);
     }
 
     public function responder(ResponderSolicitacaoRequest $request, ClientRequest $solicitacao): RedirectResponse

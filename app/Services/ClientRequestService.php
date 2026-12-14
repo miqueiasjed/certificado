@@ -18,13 +18,16 @@ use RuntimeException;
  * 15.5): abrir, responder, mudar situação e cancelar, mais as duas consultas
  * do lado do portal.
  *
- * ## Prioridade nunca vem do cliente
+ * ## Prioridade nunca vem do cliente, urgência sim
  *
  * `abrir()` não aceita `prioridade` em `$dados`, nem se o formulário mandar o
- * campo: toda solicitação nasce `ClientRequest::PRIORIDADE_NORMAL`, e quem
- * decide se ela é mais urgente é a empresa (`mudarSituacao()`/painel), nunca
- * quem abre o pedido. Todo pedido chegaria "alta" e a fila perderia o
- * sentido, exatamente o motivo registrado na Task 15.5.
+ * campo: o cliente não escolhe nível de prioridade, exatamente o motivo
+ * registrado na Task 15.5.
+ *
+ * Desde 14/12/2026 o cliente pode marcar o chamado como urgente (`urgente`),
+ * decisão do dono do sistema: chamado urgente nasce com prioridade alta e
+ * aparece em alerta no topo do painel da gestão enquanto ninguém atender
+ * (`urgentesAguardando()`). O resto nasce `PRIORIDADE_NORMAL`, como antes.
  *
  * ## Solicitação não vira OS
  *
@@ -96,6 +99,8 @@ class ClientRequestService
 
         $this->recusarAoAtingirLimite($cliente);
 
+        $urgente = filter_var($dados['urgente'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
         $solicitacao = ClientRequest::create([
             'client_id' => $cliente->client_id,
             'client_user_id' => $cliente->id,
@@ -103,7 +108,8 @@ class ClientRequestService
             'assunto' => $assunto,
             'descricao' => $descricao,
             'situacao' => ClientRequest::SITUACAO_ABERTA,
-            'prioridade' => ClientRequest::PRIORIDADE_NORMAL,
+            'prioridade' => $urgente ? ClientRequest::PRIORIDADE_ALTA : ClientRequest::PRIORIDADE_NORMAL,
+            'urgente' => $urgente,
         ]);
 
         $this->avisarEmpresa($solicitacao);
@@ -217,8 +223,10 @@ class ClientRequestService
      */
     public function listarParaEmpresa(?string $situacao = null): LengthAwarePaginator
     {
+        // Urgente que ninguém atendeu ainda vem antes de tudo.
         $consulta = ClientRequest::query()
             ->with(['client', 'address', 'atendidaPor'])
+            ->orderByRaw('(urgente = 1 AND situacao = ?) DESC', [ClientRequest::SITUACAO_ABERTA])
             ->latest();
 
         if (filled($situacao)) {
@@ -226,6 +234,31 @@ class ClientRequestService
         }
 
         return $consulta->paginate(self::ITENS_POR_PAGINA)->withQueryString();
+    }
+
+    /**
+     * Chamados urgentes da empresa corrente que ninguém atendeu ainda
+     * (`aberta`), para o alerta do topo do painel. Saem do alerta quando
+     * alguém responde ou muda a situação.
+     *
+     * @return list<array{id: int, assunto: string, cliente: ?string, criada_em: ?string}>
+     */
+    public function urgentesAguardando(): array
+    {
+        return ClientRequest::query()
+            ->with('client:id,name')
+            ->where('urgente', true)
+            ->where('situacao', ClientRequest::SITUACAO_ABERTA)
+            ->latest()
+            ->limit(10)
+            ->get()
+            ->map(fn (ClientRequest $solicitacao): array => [
+                'id' => (int) $solicitacao->id,
+                'assunto' => (string) $solicitacao->assunto,
+                'cliente' => $solicitacao->client?->name,
+                'criada_em' => $solicitacao->created_at?->toIso8601String(),
+            ])
+            ->all();
     }
 
     /**
@@ -276,6 +309,7 @@ class ClientRequestService
             'descricao' => $solicitacao->descricao,
             'situacao' => $solicitacao->situacao,
             'prioridade' => $solicitacao->prioridade,
+            'urgente' => (bool) $solicitacao->urgente,
             'endereco' => $solicitacao->address?->full_address,
             'resposta' => $solicitacao->resposta,
             'respondida_em' => $solicitacao->respondida_em?->toDateTimeString(),
@@ -340,7 +374,7 @@ class ClientRequestService
         $this->notificacoes->enfileirar(EventosDeNotificacao::SOLICITACAO_RECEBIDA, $solicitacao, [
             'variaveis' => [
                 'solicitacao_numero' => '#'.$solicitacao->getKey(),
-                'solicitacao_assunto' => $solicitacao->assunto,
+                'solicitacao_assunto' => ($solicitacao->urgente ? 'URGENTE: ' : '').$solicitacao->assunto,
                 'solicitacao_descricao' => $solicitacao->descricao,
             ],
         ]);

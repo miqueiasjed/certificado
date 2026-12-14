@@ -33,6 +33,12 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class AutenticarCliente
 {
+    private const ROTAS_LIBERADAS_ANTES_DA_TROCA = [
+        'portal.senha.trocar',
+        'portal.senha.trocar.post',
+        'portal.logout',
+    ];
+
     public function handle(Request $request, Closure $next): Response
     {
         $clienteUser = Auth::guard('cliente')->user();
@@ -45,10 +51,29 @@ class AutenticarCliente
             return $this->recusarPorAcessoInativo($request);
         }
 
+        // Acesso criado pela empresa com a senha inicial igual ao CPF/CNPJ:
+        // nada do portal abre antes da troca, só a própria tela de troca e o
+        // sair. A checagem fica aqui, e não num grupo de rotas, para valer
+        // também para toda rota nova que entrar atrás deste middleware.
+        if ($clienteUser->trocar_senha && ! $request->routeIs(self::ROTAS_LIBERADAS_ANTES_DA_TROCA)) {
+            return $this->exigirTrocaDeSenha($request);
+        }
+
         return TenantAtual::comTenant(
             (int) $clienteUser->company_id,
             fn () => $next($request)
         );
+    }
+
+    private function exigirTrocaDeSenha(Request $request): Response
+    {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Troque a sua senha para continuar usando o portal.',
+            ], 403);
+        }
+
+        return redirect()->route('portal.senha.trocar');
     }
 
     private function recusarSemAutenticacao(Request $request): Response

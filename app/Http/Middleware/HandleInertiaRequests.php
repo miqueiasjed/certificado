@@ -54,6 +54,9 @@ class HandleInertiaRequests extends Middleware
                 'message' => fn () => $request->session()->get('message'),
                 'error' => fn () => $request->session()->get('error'),
                 'success' => fn () => $request->session()->get('success'),
+                // Resultado do "criar acesso ao portal para todos" da lista de
+                // clientes: quantos foram criados e quem ficou de fora.
+                'acessosPortal' => fn () => $request->session()->get('acessosPortal'),
             ],
             'suporte' => $this->estadoDoSuporte($request),
             'avisos' => fn () => $this->avisosDeLimite($request),

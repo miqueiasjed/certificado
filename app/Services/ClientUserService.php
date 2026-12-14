@@ -249,6 +249,149 @@ class ClientUserService
     }
 
     /**
+     * Cria o acesso do cliente ao portal sem convite por e-mail: login é o
+     * e-mail do cadastro e a senha inicial é o CPF/CNPJ, só com números. O
+     * acesso nasce com `trocar_senha`, e `AutenticarCliente` segura o cliente
+     * na tela de troca de senha até ele escolher uma nova.
+     *
+     * Decisão do dono do sistema (14/12/2026), tomada sabendo que CPF/CNPJ
+     * não é segredo: a empresa avisa o cliente do jeito dela, sem disparo de
+     * e-mail, e a senha inicial não vence. Nada é enviado daqui.
+     *
+     * @throws InvalidArgumentException Cliente de outra empresa, sem e-mail válido ou sem CPF/CNPJ válido.
+     * @throws RuntimeException O cliente já tem acesso, ou o e-mail já é usado por outro acesso da empresa.
+     */
+    public function criarAcessoComDocumento(Client $cliente): ClientUser
+    {
+        $this->exigirClienteDaEmpresaCorrente($cliente);
+
+        $email = $this->normalizarEmail((string) $cliente->email);
+
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw new InvalidArgumentException('O cliente não tem um e-mail válido no cadastro. Corrija o e-mail antes de dar o acesso.');
+        }
+
+        $senhaInicial = self::senhaInicialDoCliente($cliente);
+
+        if ($senhaInicial === null) {
+            throw new InvalidArgumentException('O cliente não tem um CPF ou CNPJ válido no cadastro. Corrija o documento antes de dar o acesso.');
+        }
+
+        if ($cliente->portalUsers()->exists()) {
+            throw new RuntimeException('Este cliente já tem acesso ao portal.');
+        }
+
+        $this->recusarEmailJaConvidado($email);
+
+        $clientUser = new ClientUser([
+            'client_id' => $cliente->id,
+            'nome' => $cliente->name,
+            'email' => $email,
+            'password' => $senhaInicial,
+            'ativo' => true,
+        ]);
+        $clientUser->trocar_senha = true;
+        $clientUser->save();
+
+        return $clientUser;
+    }
+
+    /**
+     * Cria o acesso de todos os clientes da empresa corrente que ainda não têm
+     * um. Cliente com cadastro incompleto é pulado, nunca interrompe o lote:
+     * o retorno diz quantos foram criados e quem ficou de fora, e por quê.
+     *
+     * @return array{criados: int, pulados: list<array{id: int, nome: string, motivo: string}>}
+     */
+    public function criarAcessosParaTodos(): array
+    {
+        TenantAtual::exigirId();
+
+        $criados = 0;
+        $pulados = [];
+
+        Client::query()
+            ->whereDoesntHave('portalUsers')
+            ->orderBy('id')
+            ->each(function (Client $cliente) use (&$criados, &$pulados): void {
+                try {
+                    $this->criarAcessoComDocumento($cliente);
+                    $criados++;
+                } catch (InvalidArgumentException|RuntimeException $erro) {
+                    $pulados[] = [
+                        'id' => (int) $cliente->id,
+                        'nome' => (string) $cliente->name,
+                        'motivo' => $erro->getMessage(),
+                    ];
+                }
+            });
+
+        return ['criados' => $criados, 'pulados' => $pulados];
+    }
+
+    /**
+     * Volta a senha para o CPF/CNPJ do cliente e obriga a troca no próximo
+     * login. É o "esqueci a senha" feito pela empresa, para cliente que não
+     * recebe e-mail.
+     *
+     * @throws InvalidArgumentException O cliente não tem CPF/CNPJ válido no cadastro.
+     */
+    public function redefinirParaDocumento(ClientUser $clientUser): void
+    {
+        $senhaInicial = self::senhaInicialDoCliente($clientUser->client);
+
+        if ($senhaInicial === null) {
+            throw new InvalidArgumentException('O cliente não tem um CPF ou CNPJ válido no cadastro. Corrija o documento antes de redefinir a senha.');
+        }
+
+        $clientUser->password = $senhaInicial;
+        $clientUser->trocar_senha = true;
+        $clientUser->convite_token = null;
+        $clientUser->convite_expira_em = null;
+        $clientUser->save();
+    }
+
+    /**
+     * Troca obrigatória do primeiro login: grava a senha nova e libera o
+     * portal. A senha nova não pode ser o próprio CPF/CNPJ, senão a troca não
+     * protege nada.
+     *
+     * @throws InvalidArgumentException A senha nova é o CPF/CNPJ do cliente.
+     */
+    public function trocarSenhaInicial(ClientUser $clientUser, string $novaSenha): void
+    {
+        $documento = self::senhaInicialDoCliente($clientUser->client);
+
+        if ($documento !== null && preg_replace('/\D/', '', $novaSenha) === $documento) {
+            throw new InvalidArgumentException('A nova senha não pode ser o seu CPF ou CNPJ.');
+        }
+
+        $clientUser->password = $novaSenha;
+        $clientUser->trocar_senha = false;
+        $clientUser->email_verificado_em ??= now();
+        $clientUser->save();
+    }
+
+    /**
+     * CPF/CNPJ do cliente só com números, ou `null` quando não tem 11 nem 14
+     * dígitos ou é uma sequência de um dígito só (00000000000, por exemplo).
+     */
+    public static function senhaInicialDoCliente(?Client $cliente): ?string
+    {
+        $digitos = preg_replace('/\D/', '', (string) $cliente?->cnpj);
+
+        if (! in_array(strlen($digitos), [11, 14], true)) {
+            return null;
+        }
+
+        if (count(array_unique(str_split($digitos))) === 1) {
+            return null;
+        }
+
+        return $digitos;
+    }
+
+    /**
      * Desativa o acesso. `AutenticarCliente` confere `ativo` a cada
      * requisição, então a próxima requisição do cliente já cai fora, sem
      * esperar a sessão expirar.

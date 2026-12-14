@@ -841,8 +841,19 @@ class WorkOrderService
 
         $assinaturaCliente = $this->prepararAssinaturaClienteParaPdf($workOrder);
 
+        // Data e horário do quadro de destaque do PDF: o dia agendado e a
+        // janela do atendimento, no fuso do negócio. A view não formata data.
+        $inicio = BusinessDate::paraFusoNegocio($workOrder->start_time);
+        $fim = BusinessDate::paraFusoNegocio($workOrder->end_time);
+        $horarioDaOs = $inicio
+            ? $inicio->format('H:i').($fim ? ' às '.$fim->format('H:i') : '')
+            : '-';
+
         return [
             'workOrder' => $workOrder,
+            'dataDaOs' => $workOrder->scheduled_date?->format('d/m/Y') ?? '-',
+            'horarioDaOs' => $horarioDaOs,
+            'criadaEm' => BusinessDate::paraFusoNegocio($workOrder->created_at)?->format('d/m/Y \à\s H:i') ?? '-',
             'roomEventPhotosByRoomId' => $roomEventPhotosByRoomId,
             'company' => $company,
             'currentDate' => now()->format('d/m/Y'),

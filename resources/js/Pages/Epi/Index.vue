@@ -247,12 +247,50 @@
         </p>
       </Card>
 
-      <Card padding="small">
-        <p class="text-sm text-gray-600">
-          A ficha de entrega é por técnico: abra o técnico no
-          <Link href="/technicians" class="text-green-700 hover:text-green-800 font-medium">cadastro de técnicos</Link>
-          e use "Ficha de EPI" para registrar entrega, colher a assinatura de recebimento e baixar o
-          documento em PDF.
+      <Card>
+        <div class="mb-4">
+          <h3 class="text-lg font-medium text-gray-900">Fichas por técnico</h3>
+          <p class="text-sm text-gray-500">
+            Busque o técnico para abrir a ficha, registrar entrega, colher a assinatura de
+            recebimento e baixar o PDF.
+          </p>
+        </div>
+
+        <div class="max-w-md">
+          <label class="block text-sm font-medium text-gray-700 mb-1">Buscar técnico</label>
+          <input
+            v-model="buscaTecnico"
+            type="search"
+            placeholder="Nome, matrícula ou e-mail"
+            class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+            @input="buscarTecnicosComDebounce"
+          />
+          <p class="mt-2 text-sm text-gray-500">Digite pelo menos 2 caracteres para buscar.</p>
+        </div>
+
+        <ul
+          v-if="tecnicosEncontrados.length"
+          class="mt-4 divide-y divide-gray-200 border border-gray-200 rounded-md"
+        >
+          <li v-for="tecnico in tecnicosEncontrados" :key="tecnico.id">
+            <Link
+              :href="route('epi.tecnicos.ficha', tecnico.id)"
+              class="flex items-center justify-between px-4 py-3 hover:bg-gray-50"
+            >
+              <div>
+                <p class="text-sm font-medium text-gray-900">{{ tecnico.name }}</p>
+                <p class="text-xs text-gray-500">
+                  <span v-if="tecnico.registration_number">Matrícula {{ tecnico.registration_number }}</span>
+                  <span v-else class="text-gray-400">Matrícula não informada</span>
+                  <span v-if="!tecnico.is_active"> · Inativo</span>
+                </p>
+              </div>
+              <span class="text-sm text-green-700 font-medium">Abrir ficha</span>
+            </Link>
+          </li>
+        </ul>
+        <p v-else-if="buscaFeita" class="mt-4 text-sm text-gray-500">
+          Nenhum técnico encontrado com esse termo.
         </p>
       </Card>
     </div>
@@ -313,6 +351,34 @@ const filtroSituacao = ref(props.filtros.situacao || '');
 
 const extracaoInicio = ref('');
 const extracaoFim = ref('');
+
+const buscaTecnico = ref('');
+const tecnicosEncontrados = ref([]);
+const buscaFeita = ref(false);
+let temporizadorDeBuscaDeTecnico = null;
+
+function buscarTecnicosComDebounce() {
+  clearTimeout(temporizadorDeBuscaDeTecnico);
+  temporizadorDeBuscaDeTecnico = setTimeout(buscarTecnicos, 300);
+}
+
+async function buscarTecnicos() {
+  const termo = buscaTecnico.value.trim();
+
+  if (termo.length < 2) {
+    tecnicosEncontrados.value = [];
+    buscaFeita.value = false;
+    return;
+  }
+
+  const resposta = await fetch(route('epi.tecnicos.index', { busca: termo }), {
+    headers: { Accept: 'application/json' },
+  });
+  const dados = await resposta.json();
+
+  tecnicosEncontrados.value = dados.tecnicos;
+  buscaFeita.value = true;
+}
 
 const periodoValido = computed(
   () => Boolean(extracaoInicio.value) && Boolean(extracaoFim.value) && extracaoFim.value >= extracaoInicio.value

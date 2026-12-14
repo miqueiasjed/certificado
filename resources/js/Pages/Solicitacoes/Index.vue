@@ -51,13 +51,19 @@
               </tr>
             </thead>
             <tbody class="bg-white divide-y divide-gray-200">
-              <tr v-for="solicitacao in solicitacoes.data" :key="solicitacao.id" class="hover:bg-gray-50">
+              <tr
+                v-for="solicitacao in solicitacoes.data"
+                :key="solicitacao.id"
+                :class="solicitacao.urgente && solicitacao.situacao === 'aberta' ? 'bg-red-50 hover:bg-red-100' : 'hover:bg-gray-50'">
                 <td class="px-4 py-4 text-sm">
                   <p class="font-medium text-gray-900">{{ solicitacao.client?.name || 'Cliente removido' }}</p>
                   <p class="text-gray-500">#{{ solicitacao.id }}</p>
                 </td>
                 <td class="px-4 py-4 text-sm max-w-sm">
-                  <p class="font-medium text-gray-900">{{ solicitacao.assunto }}</p>
+                  <p class="flex items-center gap-2 font-medium text-gray-900">
+                    <span>{{ solicitacao.assunto }}</span>
+                    <span v-if="solicitacao.urgente" class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">Urgente</span>
+                  </p>
                   <p class="text-gray-500 line-clamp-2">{{ solicitacao.descricao }}</p>
                 </td>
                 <td class="px-4 py-4 text-sm text-gray-700 whitespace-nowrap">

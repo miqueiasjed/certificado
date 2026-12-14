@@ -63,11 +63,29 @@
             > 1">` aqui resolve, sem mexer no restante do formulário.
           -->
 
+          <label
+            for="urgente"
+            class="flex cursor-pointer items-start gap-3 rounded-md border p-3"
+            :class="form.urgente ? 'border-red-300 bg-red-50' : 'border-gray-200'">
+            <input
+              id="urgente"
+              v-model="form.urgente"
+              type="checkbox"
+              class="mt-0.5 h-4 w-4 rounded border-gray-300 text-red-600 focus:ring-red-500">
+            <span>
+              <span class="block text-sm font-medium text-gray-900">É urgente</span>
+              <span class="block text-xs text-gray-500">
+                Marque quando não dá para esperar: infestação ativa, risco à saúde, fiscalização marcada.
+                A empresa é avisada na hora.
+              </span>
+            </span>
+          </label>
+
           <p v-if="form.errors.limite" class="text-sm text-red-600">{{ form.errors.limite }}</p>
 
           <div class="flex justify-end">
             <button type="submit" :disabled="form.processing" class="btn-primary">
-              {{ form.processing ? 'Enviando...' : 'Enviar solicitação' }}
+              {{ form.processing ? 'Enviando...' : (form.urgente ? 'Enviar chamado urgente' : 'Enviar solicitação') }}
             </button>
           </div>
         </form>
@@ -95,11 +113,14 @@
                     <span class="font-medium text-gray-900">Resposta da empresa:</span> {{ solicitacao.resposta }}
                   </p>
                 </div>
-                <span
-                  class="inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
-                  :class="corDaSituacao(solicitacao.situacao)">
-                  {{ rotuloDaSituacao(solicitacao.situacao) }}
-                </span>
+                <div class="flex shrink-0 items-center gap-2">
+                  <span v-if="solicitacao.urgente" class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">Urgente</span>
+                  <span
+                    class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
+                    :class="corDaSituacao(solicitacao.situacao)">
+                    {{ rotuloDaSituacao(solicitacao.situacao) }}
+                  </span>
+                </div>
               </div>
             </Link>
           </li>
@@ -157,6 +178,7 @@ function corDaSituacao(situacao) {
 const form = useForm({
   assunto: '',
   descricao: '',
+  urgente: false,
 });
 
 function enviar() {

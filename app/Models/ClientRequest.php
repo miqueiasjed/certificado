@@ -64,6 +64,7 @@ class ClientRequest extends Model
         'descricao',
         'situacao',
         'prioridade',
+        'urgente',
         'respondida_em',
         'resposta',
         'atendida_por',
@@ -71,6 +72,7 @@ class ClientRequest extends Model
 
     protected $casts = [
         'respondida_em' => 'datetime',
+        'urgente' => 'boolean',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];

@@ -8,11 +8,13 @@ use App\Http\Requests\Portal\EsqueciSenhaPortalRequest;
 use App\Http\Requests\Portal\PortalLoginRequest;
 use App\Models\ClientUser;
 use App\Services\ClientUserService;
+use App\Support\TenantAtual;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use InvalidArgumentException;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -76,9 +78,43 @@ class PortalAuthController extends Controller
         Auth::guard('cliente')->login($clientUser);
         $request->session()->regenerate();
 
+        TenantAtual::comTenant((int) $clientUser->company_id, function () use ($clientUser): void {
+            $clientUser->forceFill(['ultimo_acesso_em' => now()])->saveQuietly();
+        });
+
+        if ($clientUser->trocar_senha) {
+            return redirect()->route('portal.senha.trocar');
+        }
+
         // Sem painel do portal ainda (Task 15.3/15.4): `intended()` cai aqui
         // até existir uma rota protegida de verdade para apontar.
         return redirect()->intended('/portal');
+    }
+
+    public function showTrocarSenha(): Response|RedirectResponse
+    {
+        $clientUser = Auth::guard('cliente')->user();
+
+        if (! $clientUser->trocar_senha) {
+            return redirect()->route('portal.painel');
+        }
+
+        return Inertia::render('Portal/Auth/TrocarSenha', [
+            'nome' => $clientUser->nome,
+        ]);
+    }
+
+    public function trocarSenha(DefinirSenhaPortalRequest $request): RedirectResponse
+    {
+        $clientUser = Auth::guard('cliente')->user();
+
+        try {
+            $this->clientUsers->trocarSenhaInicial($clientUser, (string) $request->input('senha'));
+        } catch (InvalidArgumentException $erro) {
+            return back()->withErrors(['senha' => $erro->getMessage()]);
+        }
+
+        return redirect()->route('portal.painel')->with('success', 'Senha alterada. A partir de agora use a senha nova para entrar.');
     }
 
     public function logout(Request $request): RedirectResponse
@@ -162,6 +198,19 @@ class PortalAuthController extends Controller
             ->where('ativo', true)
             ->whereNotNull('password')
             ->get()
-            ->first(fn (ClientUser $candidato): bool => Hash::check($senha, (string) $candidato->password));
+            ->first(fn (ClientUser $candidato): bool => Hash::check($senha, (string) $candidato->password)
+                || ($candidato->trocar_senha && $this->conferirDocumentoDigitado($senha, $candidato)));
+    }
+
+    /**
+     * Senha inicial é o CPF/CNPJ só com números, mas muita gente digita com
+     * ponto, barra e traço. Enquanto o acesso ainda está na senha inicial
+     * (`trocar_senha`), o documento digitado com máscara também entra.
+     */
+    private function conferirDocumentoDigitado(string $senha, ClientUser $candidato): bool
+    {
+        $digitos = preg_replace('/\D/', '', $senha);
+
+        return $digitos !== '' && $digitos !== $senha && Hash::check($digitos, (string) $candidato->password);
     }
 }

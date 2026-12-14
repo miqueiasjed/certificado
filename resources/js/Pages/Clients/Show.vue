@@ -98,6 +98,86 @@
 
       </div>
 
+      <!-- Acesso ao portal do cliente -->
+      <Card v-if="portal.ativo">
+        <div class="p-6">
+          <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+            <div>
+              <h3 class="text-lg font-medium text-gray-900">Acesso ao portal</h3>
+              <p class="text-sm text-gray-500">Área onde o cliente vê visitas, certificados, contratos e faturas e abre chamados.</p>
+            </div>
+            <span v-if="portal.acesso && !portal.acesso.ativo" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700">
+              Desativado
+            </span>
+            <span v-else-if="portal.acesso && portal.acesso.trocarSenha" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+              Aguardando o primeiro acesso
+            </span>
+            <span v-else-if="portal.acesso" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+              Ativo
+            </span>
+          </div>
+
+          <!-- Sem acesso ainda -->
+          <div v-if="!portal.acesso" class="space-y-3">
+            <p class="text-sm text-gray-700">Este cliente ainda não tem acesso ao portal.</p>
+            <template v-if="portal.documentoValido">
+              <p class="text-sm text-gray-500">
+                Ele vai entrar com o e-mail <strong>{{ client.email }}</strong> e, no primeiro acesso, com o CPF/CNPJ só com números. Depois ele escolhe uma senha nova.
+              </p>
+              <button v-if="pode('cliente-editar')" type="button" class="btn-primary" :disabled="processandoPortal" @click="darAcesso">
+                Dar acesso ao portal
+              </button>
+            </template>
+            <p v-else class="text-sm text-yellow-700">
+              Cadastre um CPF ou CNPJ válido para dar o acesso. Ele é a senha do primeiro acesso.
+            </p>
+          </div>
+
+          <!-- Com acesso -->
+          <div v-else class="space-y-4">
+            <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+              <div>
+                <dt class="text-gray-500">E-mail de login</dt>
+                <dd class="font-medium text-gray-900">{{ portal.acesso.email }}</dd>
+              </div>
+              <div>
+                <dt class="text-gray-500">Último acesso</dt>
+                <dd class="font-medium text-gray-900">{{ portal.acesso.ultimoAcessoEm ? formatarDataHora(portal.acesso.ultimoAcessoEm) : 'Ainda não entrou' }}</dd>
+              </div>
+              <div class="sm:col-span-2">
+                <dt class="text-gray-500">Endereço do portal</dt>
+                <dd class="font-medium text-gray-900 break-all">{{ portal.loginUrl }}</dd>
+              </div>
+            </dl>
+
+            <div class="flex flex-wrap gap-2">
+              <button v-if="portal.acesso.trocarSenha && portal.acesso.ativo" type="button" class="btn-secondary" @click="copiarInstrucoes">
+                {{ instrucoesCopiadas ? 'Instruções copiadas' : 'Copiar instruções para o cliente' }}
+              </button>
+              <template v-if="pode('cliente-editar')">
+                <button type="button" class="btn-secondary" :disabled="processandoPortal" @click="confirmacaoPortal = 'redefinir'">
+                  Voltar a senha para o CPF/CNPJ
+                </button>
+                <button type="button" class="btn-secondary" :disabled="processandoPortal" @click="confirmacaoPortal = 'situacao'">
+                  {{ portal.acesso.ativo ? 'Desativar acesso' : 'Reativar acesso' }}
+                </button>
+              </template>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <ConfirmDeleteModal
+        :show="confirmacaoPortal !== null"
+        :title="textoConfirmacaoPortal.titulo"
+        :message="textoConfirmacaoPortal.mensagem"
+        :confirm-text="textoConfirmacaoPortal.botao"
+        variant="warning"
+        :processing="processandoPortal"
+        @confirm="confirmarAcaoPortal"
+        @cancel="confirmacaoPortal = null"
+      />
+
       <!-- Endereços do Cliente -->
       <Card>
         <div class="p-6">
@@ -476,7 +556,9 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import BotaoWhatsapp from '@/Components/BotaoWhatsapp.vue';
+import ConfirmDeleteModal from '@/Components/ConfirmDeleteModal.vue';
 import { formatarDataHora } from '@/utils/formatDate';
+import { usePermissoes } from '@/Composables/usePermissoes';
 
 const props = defineProps({
   client: Object,
@@ -484,7 +566,81 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  portal: {
+    type: Object,
+    default: () => ({ ativo: false, acesso: null, documentoValido: false, loginUrl: '' }),
+  },
 });
+
+const { pode } = usePermissoes();
+
+// Acesso ao portal: criar, voltar a senha para o CPF/CNPJ, desativar e reativar.
+const processandoPortal = ref(false);
+const confirmacaoPortal = ref(null);
+const instrucoesCopiadas = ref(false);
+
+const opcoesPortal = {
+  preserveScroll: true,
+  onStart: () => { processandoPortal.value = true; },
+  onFinish: () => {
+    processandoPortal.value = false;
+    confirmacaoPortal.value = null;
+  },
+};
+
+function darAcesso() {
+  router.post(`/clients/${props.client.id}/portal-acesso`, {}, opcoesPortal);
+}
+
+const textoConfirmacaoPortal = computed(() => {
+  if (confirmacaoPortal.value === 'redefinir') {
+    return {
+      titulo: 'Voltar a senha para o CPF/CNPJ',
+      mensagem: 'A senha atual do cliente deixa de valer. Ele entra com o CPF/CNPJ, só com números, e escolhe uma senha nova.',
+      botao: 'Voltar a senha',
+    };
+  }
+
+  if (props.portal.acesso?.ativo) {
+    return {
+      titulo: 'Desativar acesso ao portal',
+      mensagem: 'O cliente sai do portal na hora e não consegue mais entrar até o acesso ser reativado.',
+      botao: 'Desativar',
+    };
+  }
+
+  return {
+    titulo: 'Reativar acesso ao portal',
+    mensagem: 'O cliente volta a entrar no portal com a senha que já tinha.',
+    botao: 'Reativar',
+  };
+});
+
+function confirmarAcaoPortal() {
+  if (confirmacaoPortal.value === 'redefinir') {
+    router.post(`/clients/${props.client.id}/portal-acesso/redefinir-senha`, {}, opcoesPortal);
+    return;
+  }
+
+  router.patch(`/clients/${props.client.id}/portal-acesso/situacao`, {}, opcoesPortal);
+}
+
+async function copiarInstrucoes() {
+  const texto = [
+    `Olá! Você já pode acompanhar seus serviços pelo nosso portal: ${props.portal.loginUrl}`,
+    `E-mail: ${props.portal.acesso.email}`,
+    'Senha do primeiro acesso: seu CPF ou CNPJ, só os números.',
+    'No primeiro acesso o portal pede para você escolher uma senha nova.',
+  ].join('\n');
+
+  try {
+    await navigator.clipboard.writeText(texto);
+    instrucoesCopiadas.value = true;
+    setTimeout(() => { instrucoesCopiadas.value = false; }, 3000);
+  } catch {
+    instrucoesCopiadas.value = false;
+  }
+}
 
 // Mesmos rótulos do catálogo de eventos do backend (App\Support\EventosDeNotificacao),
 // repetidos aqui porque o controller manda só a chave do evento, sem o rótulo.

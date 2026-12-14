@@ -3,6 +3,14 @@
     <template #header>
       <PageHeader title="Clientes" description="Gerencie todos os clientes cadastrados no sistema">
         <template #actions>
+          <button
+            v-if="portal.ativo && portal.semAcesso > 0 && pode('cliente-editar')"
+            type="button"
+            class="btn-secondary"
+            @click="mostrarAcessoParaTodos = true"
+          >
+            Dar acesso ao portal
+          </button>
           <Link v-if="pode('cliente-criar')" href="/clients/create" class="btn-primary">
             <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
@@ -14,6 +22,38 @@
     </template>
 
     <div class="space-y-6">
+      <!-- Resultado do "Dar acesso ao portal" para todos -->
+      <Card v-if="resultadoPortal">
+        <div class="p-6 space-y-3">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-medium text-gray-900">Acesso ao portal</h3>
+              <p class="text-sm text-gray-700">
+                {{ resultadoPortal.criados === 1 ? '1 cliente recebeu acesso.' : `${resultadoPortal.criados} clientes receberam acesso.` }}
+                Cada um entra com o próprio e-mail e, no primeiro acesso, com o CPF/CNPJ só com números.
+              </p>
+              <p class="text-sm text-gray-500 mt-1">Endereço do portal: <span class="font-medium text-gray-700 break-all">{{ portal.loginUrl }}</span></p>
+            </div>
+            <button type="button" class="text-gray-400 hover:text-gray-600" title="Fechar" @click="resultadoFechado = true">
+              <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+              </svg>
+            </button>
+          </div>
+          <div v-if="resultadoPortal.pulados.length > 0">
+            <p class="text-sm font-medium text-yellow-800">
+              {{ resultadoPortal.pulados.length === 1 ? '1 cliente ficou sem acesso:' : `${resultadoPortal.pulados.length} clientes ficaram sem acesso:` }}
+            </p>
+            <ul class="mt-2 divide-y divide-gray-100 rounded-md border border-gray-200 text-sm">
+              <li v-for="pulado in resultadoPortal.pulados" :key="pulado.id" class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                <Link :href="`/clients/${pulado.id}`" class="font-medium text-green-700 hover:text-green-900">{{ pulado.nome }}</Link>
+                <span class="text-gray-500">{{ pulado.motivo }}</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </Card>
+
       <!-- Busca -->
       <Card>
         <div class="p-6">
@@ -173,6 +213,18 @@
       </div>
     </div>
 
+    <!-- Confirmação do acesso ao portal para todos -->
+    <ConfirmDeleteModal
+      :show="mostrarAcessoParaTodos"
+      title="Dar acesso ao portal"
+      :message="`${portal.semAcesso === 1 ? '1 cliente ainda não tem' : portal.semAcesso + ' clientes ainda não têm'} acesso ao portal. Cada um vai entrar com o e-mail do cadastro e, no primeiro acesso, com o CPF/CNPJ só com números, e depois escolhe uma senha nova. Nenhum e-mail é enviado: avise os clientes do jeito que preferir.`"
+      confirm-text="Dar acesso"
+      variant="warning"
+      :processing="criandoAcessos"
+      @confirm="darAcessoParaTodos"
+      @cancel="mostrarAcessoParaTodos = false"
+    />
+
     <!-- Modal de Confirmação de Exclusão -->
     <ConfirmDeleteModal
       :show="!!clientIdParaExcluir"
@@ -185,8 +237,8 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
-import { Link, router } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
@@ -197,7 +249,35 @@ import { usePermissoes } from '@/Composables/usePermissoes';
 const props = defineProps({
   clients: Object,
   search: String,
+  portal: {
+    type: Object,
+    default: () => ({ ativo: false, semAcesso: 0, loginUrl: '' }),
+  },
 });
+
+const page = usePage();
+
+// Acesso ao portal para todos os clientes que ainda não têm.
+const mostrarAcessoParaTodos = ref(false);
+const criandoAcessos = ref(false);
+const resultadoFechado = ref(false);
+
+const resultadoPortal = computed(() => (resultadoFechado.value ? null : page.props.flash?.acessosPortal ?? null));
+
+watch(() => page.props.flash?.acessosPortal, () => {
+  resultadoFechado.value = false;
+});
+
+const darAcessoParaTodos = () => {
+  router.post('/clients/portal-acessos', {}, {
+    preserveScroll: true,
+    onStart: () => { criandoAcessos.value = true; },
+    onFinish: () => {
+      criandoAcessos.value = false;
+      mostrarAcessoParaTodos.value = false;
+    },
+  });
+};
 
 const { pode } = usePermissoes();
 

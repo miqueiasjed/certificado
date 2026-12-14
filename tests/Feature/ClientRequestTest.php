@@ -185,6 +185,80 @@ class ClientRequestTest extends TestCase
     }
 
     // -----------------------------------------------------------------
+    // Chamado urgente (14/12/2026)
+    // -----------------------------------------------------------------
+
+    public function test_cliente_marca_urgente_e_o_chamado_nasce_com_prioridade_alta(): void
+    {
+        $this->criarClientUser($this->clienteA, 'urgente@exemplo.test');
+        $this->autenticarComo('urgente@exemplo.test');
+
+        $this->post('/portal/solicitacoes', [
+            'assunto' => 'Ratos na cozinha',
+            'descricao' => 'Apareceram ratos hoje de manhã na cozinha do restaurante.',
+            'urgente' => true,
+        ])->assertRedirect(route('portal.solicitacoes.index'));
+
+        $solicitacao = TenantAtual::comTenant(
+            $this->empresa->id,
+            fn () => ClientRequest::query()->where('client_id', $this->clienteA->id)->firstOrFail()
+        );
+
+        $this->assertTrue($solicitacao->urgente);
+        $this->assertSame(ClientRequest::PRIORIDADE_ALTA, $solicitacao->prioridade);
+
+        $aviso = TenantAtual::comTenant(
+            $this->empresa->id,
+            fn () => NotificationQueue::query()->where('evento', EventosDeNotificacao::SOLICITACAO_RECEBIDA)->firstOrFail()
+        );
+        $this->assertStringContainsString('URGENTE: Ratos na cozinha', $aviso->assunto);
+    }
+
+    public function test_chamado_urgente_aparece_no_alerta_ate_ser_atendido(): void
+    {
+        $this->criarClientUser($this->clienteA, 'alerta@exemplo.test');
+        $this->autenticarComo('alerta@exemplo.test');
+
+        $this->post('/portal/solicitacoes', [
+            'assunto' => 'Infestação de baratas',
+            'descricao' => 'Muitas baratas no estoque.',
+            'urgente' => '1',
+        ]);
+        $this->post('/portal/solicitacoes', [
+            'assunto' => 'Dúvida comum',
+            'descricao' => 'Quando é a próxima visita?',
+        ]);
+
+        $resposta = $this->actingAs($this->administrador)->getJson('/solicitacoes/urgentes');
+
+        $resposta->assertOk();
+        $this->assertCount(1, $resposta->json('urgentes'));
+        $this->assertSame('Infestação de baratas', $resposta->json('urgentes.0.assunto'));
+        $this->assertSame('Cliente A', $resposta->json('urgentes.0.cliente'));
+
+        $urgente = TenantAtual::comTenant(
+            $this->empresa->id,
+            fn () => ClientRequest::query()->where('urgente', true)->firstOrFail()
+        );
+
+        $this->actingAs($this->administrador)
+            ->post("/solicitacoes/{$urgente->id}/responder", ['resposta' => 'A equipe vai hoje à tarde.']);
+
+        $this->assertCount(0, $this->actingAs($this->administrador)->getJson('/solicitacoes/urgentes')->json('urgentes'));
+    }
+
+    public function test_quem_nao_ve_solicitacoes_nao_consulta_o_alerta_de_urgentes(): void
+    {
+        $usuarioTecnico = TenantAtual::comTenant(
+            $this->empresa->id,
+            fn (): User => User::factory()->create(['name' => 'Técnico Sem Acesso', 'is_active' => true])
+        );
+        $usuarioTecnico->assignRole('tecnico');
+
+        $this->actingAs($usuarioTecnico)->getJson('/solicitacoes/urgentes')->assertForbidden();
+    }
+
+    // -----------------------------------------------------------------
     // Cliente vê apenas as próprias solicitações
     // -----------------------------------------------------------------
 

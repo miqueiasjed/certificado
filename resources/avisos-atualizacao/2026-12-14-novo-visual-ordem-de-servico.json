@@ -1,0 +1,14 @@
+{
+    "id": "2026-12-14-novo-visual-ordem-de-servico",
+    "publicado_em": "2026-12-14",
+    "publicos": [
+        "gestao"
+    ],
+    "permissao": "ordem-servico-ver",
+    "titulo": "Ordem de serviço com visual novo",
+    "itens": [
+        "O PDF da ordem de serviço ganhou um visual novo, com os dados da empresa, número, data, horário, status e prioridade em destaque no topo.",
+        "Data e horário do topo agora mostram o dia agendado e o horário do atendimento. Antes mostravam o momento em que o PDF foi gerado.",
+        "Descrição e observações aparecem lado a lado, logo abaixo dos dados do cliente."
+    ]
+}

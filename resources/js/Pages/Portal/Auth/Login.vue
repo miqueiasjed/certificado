@@ -50,6 +50,7 @@
             required
             class="w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-green-500 focus:outline-none focus:ring-2 focus:ring-green-500"
             :class="{ 'border-red-500': form.errors.email }">
+          <p class="mt-1 text-xs text-gray-500">Primeiro acesso? A senha é o seu CPF ou CNPJ.</p>
         </div>
 
         <p v-if="form.errors.email" class="text-sm text-red-600">

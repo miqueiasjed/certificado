@@ -1,0 +1,12 @@
+{
+    "id": "2026-12-14-epi-busca-de-tecnico",
+    "publicado_em": "2026-12-14",
+    "publicos": [
+        "gestao"
+    ],
+    "permissao": "epi-ver",
+    "titulo": "EPI: ficha do técnico direto na tela de EPI",
+    "itens": [
+        "Na tela de EPI apareceu o quadro Fichas por técnico. Busque pelo nome, matrícula ou e-mail e abra a ficha para registrar entrega, colher a assinatura e baixar o PDF, sem passar pelo cadastro de técnicos."
+    ]
+}

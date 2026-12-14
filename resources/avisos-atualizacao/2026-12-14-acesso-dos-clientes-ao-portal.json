@@ -1,0 +1,15 @@
+{
+    "id": "2026-12-14-acesso-dos-clientes-ao-portal",
+    "publicado_em": "2026-12-14",
+    "publicos": [
+        "gestao"
+    ],
+    "permissao": "cliente-editar",
+    "titulo": "Seus clientes agora podem entrar no portal",
+    "itens": [
+        "Na lista de clientes apareceu o botão Dar acesso ao portal. Ele cria o acesso de todos os clientes que ainda não têm, de uma vez.",
+        "Na tela de cada cliente há o quadro Acesso ao portal, para dar o acesso, desativar, reativar ou voltar a senha para o CPF/CNPJ.",
+        "O cliente entra com o e-mail do cadastro e, no primeiro acesso, usa o CPF ou CNPJ como senha. Logo em seguida o portal pede uma senha nova.",
+        "Nenhum e-mail é enviado. Use o botão Copiar instruções para o cliente e mande pelo WhatsApp."
+    ]
+}

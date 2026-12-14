@@ -48,6 +48,15 @@ class Client extends Model
         return $this->hasMany(Address::class);
     }
 
+    /**
+     * Acessos deste cliente ao portal (Plano 15). Na prática um por cliente,
+     * criado pelo botão "Dar acesso ao portal" da tela do cliente.
+     */
+    public function portalUsers(): HasMany
+    {
+        return $this->hasMany(ClientUser::class);
+    }
+
     public function workOrders(): HasMany
     {
         return $this->hasMany(WorkOrder::class);

@@ -1,0 +1,14 @@
+{
+    "id": "2026-12-14-chamado-urgente-do-portal",
+    "publicado_em": "2026-12-14",
+    "publicos": [
+        "gestao"
+    ],
+    "permissao": "solicitacao-ver",
+    "titulo": "Chamado urgente do cliente",
+    "itens": [
+        "Ao abrir um chamado no portal, o cliente pode marcar que é urgente.",
+        "Chamado urgente aparece numa faixa vermelha no topo do sistema, em qualquer tela, até alguém responder ou mudar a situação dele.",
+        "Na tela de Solicitações, os urgentes sem atendimento ficam no topo da lista, destacados em vermelho."
+    ]
+}

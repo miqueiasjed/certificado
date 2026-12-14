@@ -69,6 +69,7 @@ class ClientUser extends Authenticatable
     {
         return [
             'ativo' => 'boolean',
+            'trocar_senha' => 'boolean',
             'password' => 'hashed',
             'convite_expira_em' => 'datetime',
             'ultimo_acesso_em' => 'datetime',

@@ -88,6 +88,15 @@ Route::middleware(AutenticarCliente::class)->group(function () {
     Route::get('/modulo-indisponivel', [PortalController::class, 'moduloIndisponivel'])
         ->name('modulo-indisponivel');
 
+    // Troca obrigatória da senha inicial (CPF/CNPJ) no primeiro login.
+    // Fora do grupo do módulo, como a página acima: `AutenticarCliente`
+    // manda para cá quem ainda tem `trocar_senha`.
+    Route::get('/senha/trocar', [PortalAuthController::class, 'showTrocarSenha'])
+        ->name('senha.trocar');
+    Route::post('/senha/trocar', [PortalAuthController::class, 'trocarSenha'])
+        ->middleware('throttle:20,1')
+        ->name('senha.trocar.post');
+
     Route::middleware(EnsurePortalModuleIsActive::class)->group(function () {
         Route::get('/', [PortalController::class, 'index'])->name('painel');
         Route::get('/visitas', [PortalController::class, 'visitas'])->name('visitas');

@@ -10,6 +10,7 @@ use App\Models\PpeDelivery;
 use App\Models\Technician;
 use App\Services\Ppe\FichaDeEpiService;
 use App\Services\Ppe\PpeDeliveryService;
+use App\Services\TechnicianService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -139,6 +140,23 @@ class PpeDeliveryController extends Controller
                 'ate' => $request->string('ate')->toString() ?: null,
                 'incluir_estornadas' => $request->boolean('incluir_estornadas'),
             ],
+        ]);
+    }
+
+    /**
+     * Busca de técnico para abrir a ficha direto pelo módulo de EPI.
+     *
+     * Reusa `TechnicianService::searchTechnicians`, a mesma busca do cadastro
+     * de Técnicos: por nome, e-mail, especialidade ou matrícula. Termo com
+     * menos de 2 caracteres devolve lista vazia: a tela só dispara a busca a
+     * partir do segundo caractere, e o backend segue o mesmo critério.
+     */
+    public function tecnicos(Request $request, TechnicianService $tecnicos): JsonResponse
+    {
+        $busca = trim($request->string('busca')->toString());
+
+        return response()->json([
+            'tecnicos' => mb_strlen($busca) < 2 ? [] : $tecnicos->searchTechnicians($busca)->items(),
         ]);
     }
 

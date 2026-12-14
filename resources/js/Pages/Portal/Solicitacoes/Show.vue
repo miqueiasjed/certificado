@@ -17,6 +17,7 @@
               :class="corDaSituacao(solicitacao.situacao)">
               {{ rotuloDaSituacao(solicitacao.situacao) }}
             </span>
+            <span v-if="solicitacao.urgente" class="ml-2 inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">Urgente</span>
             <p class="mt-2 text-xs text-gray-500">Aberta em {{ formatarDataHora(solicitacao.criada_em) }}</p>
             <p v-if="solicitacao.endereco" class="mt-1 text-xs text-gray-500">Endereço: {{ solicitacao.endereco }}</p>
           </div>
